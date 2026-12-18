@@ -1,0 +1,9 @@
+build
+.gradle
+.git
+.idea
+*.iml
+local
+keys
+data
+config.yaml

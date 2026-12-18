@@ -1,0 +1,62 @@
+# release-watch config. Copy to config.yaml and fill in your apps.
+# This file holds no secrets: it only points at key files, which you mount read-only.
+# Paths below match the Docker layout (/keys read-only, /data writable).
+
+server:
+  host: 127.0.0.1          # in Docker, RELEASE_WATCH_HOST=0.0.0.0 overrides this; publish with -p 127.0.0.1:8686:8686
+  port: 8686
+  token_file: /data/token  # bearer token for /mcp and /check, created with mode 600 on first start
+  allowed_hosts: []        # extra Host header values to accept (e.g. your VPS hostname behind a reverse proxy)
+  allow_writes: false      # the four rollout tools refuse to run until you set this to true
+
+watch:
+  enabled: true            # set false on Cloud Run and call POST /check from Cloud Scheduler instead
+  interval_minutes: 60
+  window_hours: 72
+
+storage:
+  sqlite_path: /data/release-watch.db
+
+credentials:
+  # Service account JSON with roles/firebasecrashlytics.viewer on the Firebase project.
+  firebase_service_account: /keys/firebase-sa.json
+  # Service account JSON invited in Play Console for your apps only. Can be the same file as above.
+  play_service_account: /keys/play-sa.json
+  app_store_connect:
+    key_id: ABC123DEFG
+    issuer_id: 00000000-0000-0000-0000-000000000000
+    private_key_file: /keys/AuthKey_ABC123DEFG.p8
+
+alerts:
+  notify_recovery: true
+  # slack:
+  #   webhook_url_file: /keys/slack-webhook-url
+  # telegram:
+  #   bot_token_file: /keys/telegram-bot-token
+  #   chat_id: "123456789"
+
+thresholds:
+  min_users: 200
+  crash_free_users_hold: 99.0
+  crash_free_users_halt: 98.0
+  regression_hold_pp: 0.3
+  regression_halt_pp: 1.0
+  play_crash_rate_hold: 0.8
+  play_crash_rate_halt: 1.09
+  play_anr_rate_hold: 0.35
+  play_anr_rate_halt: 0.47
+  new_issue_users_hold: 10
+  new_issue_share_halt: 1.0
+
+apps:
+  - id: plimm
+    name: Plimm
+    firebase_project: your-firebase-project-id
+    android:
+      package_name: com.example.plimm
+      firebase_app_id: "1:1234567890:android:abcdef123456"
+      track: production
+    ios:
+      app_store_id: "1234567890"
+      bundle_id: com.example.plimm
+      firebase_app_id: "1:1234567890:ios:abcdef123456"

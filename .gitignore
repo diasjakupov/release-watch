@@ -1,0 +1,12 @@
+build/
+.gradle/
+.idea/
+*.iml
+.kotlin/
+# Never commit real keys, tokens or your own config
+keys/
+data/
+local/
+config.yaml
+*.p8
+*service-account*.json
