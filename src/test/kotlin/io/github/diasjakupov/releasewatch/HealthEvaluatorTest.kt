@@ -49,10 +49,19 @@ class HealthEvaluatorTest {
         assertTrue(r.waitingForData)
     }
 
-    @Test fun `few users does not hide a HALT`() {
-        val r = evaluator.evaluate(Platform.ANDROID, HealthInput(stats("3.2.0", 90.0, 50), null))
-        assertEquals(Verdict.HALT, r.verdict)
+    @Test fun `few users ignores rates, one crash among 20 users is still waiting for data`() {
+        val r = evaluator.evaluate(Platform.ANDROID, HealthInput(stats("3.2.0", 95.0, 20), null))
+        assertEquals(Verdict.HOLD, r.verdict)
+        assertTrue(r.waitingForData)
+    }
+
+    @Test fun `few users still HOLDs on a new issue that hits enough users`() {
+        val issues = listOf(IssueSummary("a", "NPE in Checkout", errorType = "FATAL", impactedUsers = 12, firstSeenVersion = "3.2.0"))
+        val r = evaluator.evaluate(Platform.ANDROID, HealthInput(stats("3.2.0", 90.0, 120), null, issues))
+        assertEquals(Verdict.HOLD, r.verdict)
         assertFalse(r.waitingForData)
+        assertEquals(1, r.reasons.size)
+        assertTrue(r.reasons.first().startsWith("New"), r.reasons.toString())
     }
 
     @Test fun `no data at all is HOLD waiting`() {

@@ -54,12 +54,16 @@ class CrashlyticsApi(
         }.ensureOk(SERVICE).body()
 
     /** Reads only the parts of an event needed for a stack summary. No user, device or custom keys. */
-    suspend fun getEventStack(project: String, appId: String, eventName: String): Event? =
-        http.get("$baseUrl/projects/$project/apps/$appId/events:batchGet") {
+    suspend fun getEventStack(project: String, appId: String, eventName: String): Event? {
+        // The parent has to name the project the same way the event does (number or id), so take it from the event.
+        val parent = eventName.substringBefore("/events/", missingDelimiterValue = "")
+            .takeIf { it.startsWith("projects/") } ?: "projects/$project/apps/$appId"
+        return http.get("$baseUrl/$parent/events:batchGet") {
             bearerAuth(tokens.token())
             parameter("names", eventName)
             parameter("readMask", "exceptions,threads,blameFrame,version")
         }.ensureOk(SERVICE).body<BatchGetEventsResponse>().events.firstOrNull()
+    }
 
     companion object {
         const val SERVICE = "Crashlytics"

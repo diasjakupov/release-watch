@@ -63,7 +63,7 @@ data class GoogleDateTime(
 )
 
 @Serializable
-data class TimeZoneId(val id: String)
+data class TimeZoneId(val id: String? = null)
 
 @Serializable
 data class TimelineSpec(val aggregationPeriod: String, val startTime: GoogleDateTime, val endTime: GoogleDateTime)

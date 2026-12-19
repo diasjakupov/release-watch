@@ -1,6 +1,8 @@
 package io.github.diasjakupov.releasewatch
 
+import io.github.diasjakupov.releasewatch.alerts.AlertMessage
 import io.github.diasjakupov.releasewatch.config.Config
+import io.github.diasjakupov.releasewatch.domain.Verdict
 import io.github.diasjakupov.releasewatch.config.ConfigLoader
 import io.github.diasjakupov.releasewatch.http.releaseWatchModule
 import io.github.diasjakupov.releasewatch.mcp.SERVER_VERSION
@@ -31,6 +33,7 @@ Commands:
   stdio        MCP over stdin/stdout for local agents; no watcher, no HTTP
   check-keys   Check every credential, print the result, and exit (1 if any failed)
   check-once   Run one check of every app, print verdicts, and exit
+  test-alert   Send a test message to every configured alert channel, print the result, and exit
 
 Config path: --config, else RELEASE_WATCH_CONFIG, else /config/config.yaml.
 Overrides: RELEASE_WATCH_HOST, RELEASE_WATCH_PORT, RELEASE_WATCH_TOKEN.
@@ -61,6 +64,7 @@ fun main(args: Array<String>) {
         "stdio" -> stdio(config)
         "check-keys" -> checkKeys(config)
         "check-once" -> checkOnce(config)
+        "test-alert" -> testAlert(config)
         else -> { say("Unknown command '$command'.\n\n$USAGE"); 2 }
     }
     if (code != 0) exitProcess(code)
@@ -130,6 +134,28 @@ private fun stdio(config: Config): Int = runBlocking {
 }
 
 private fun checkKeys(config: Config): Int = AppGraph(config).use { graph -> if (printKeyCheck(graph)) 0 else 1 }
+
+private fun testAlert(config: Config): Int = AppGraph(config).use { graph ->
+    if (graph.notifiers.isEmpty()) {
+        say("No alert channel is set up (alerts.slack / alerts.telegram).")
+        graph.credentialProblems.filterKeys { it == "slack" || it == "telegram" }.forEach { (k, v) -> say("  $k: $v") }
+        return@use 1
+    }
+    val message = AlertMessage("release-watch test", listOf("- If you can read this, alerts work."), Verdict.GO)
+    val failures = runBlocking {
+        graph.notifiers.count { n ->
+            try {
+                n.send(message)
+                say("  [ok     ] ${n.name}: sent")
+                false
+            } catch (e: Exception) {
+                say("  [failed ] ${n.name}: ${e.message}")
+                true
+            }
+        }
+    }
+    if (failures == 0) 0 else 1
+}
 
 private fun checkOnce(config: Config): Int = AppGraph(config).use { graph ->
     val outcomes = runBlocking { graph.watcher.checkAll() }

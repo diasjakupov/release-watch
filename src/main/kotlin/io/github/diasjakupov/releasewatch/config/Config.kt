@@ -66,6 +66,11 @@ data class AlertsConfig(
     val telegram: TelegramConfig? = null,
     /** Also post when a release goes back to GO after HOLD or HALT. */
     @SerialName("notify_recovery") val notifyRecovery: Boolean = true,
+    /**
+     * A version that flips between HOLD and GO around a threshold is not re-announced as HOLD
+     * within this many hours of an earlier HOLD or HALT. HALT always alerts. 0 turns this off.
+     */
+    @SerialName("hold_repeat_hours") val holdRepeatHours: Int = 6,
 )
 
 @Serializable

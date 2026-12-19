@@ -62,10 +62,11 @@ class AppGraph(val config: Config, val http: HttpClient = createApiClient()) : A
         }
     }
 
-    val store: Store by lazy {
+    private val storeLazy = lazy {
         if (config.storage.sqlitePath != ":memory:") Path(config.storage.sqlitePath).toAbsolutePath().parent?.let { Files.createDirectories(it) }
         Store(config.storage.sqlitePath)
     }
+    val store: Store by storeLazy
 
     val service = ReleaseService(
         config = config,
@@ -110,6 +111,6 @@ class AppGraph(val config: Config, val http: HttpClient = createApiClient()) : A
 
     override fun close() {
         http.close()
-        runCatching { store.close() }
+        if (storeLazy.isInitialized()) runCatching { store.close() }
     }
 }

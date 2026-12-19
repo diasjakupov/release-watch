@@ -68,10 +68,11 @@ class HealthEvaluator(private val t: Thresholds) {
             val share = if (users != null && users > 0) hit * 100.0 / users else null
             val label = if (issue.isRegressed) "Regressed" else "New"
             when {
-                share != null && share >= t.newIssueShareHalt ->
+                // The share is noise below min_users, so then only the user count below applies.
+                !waitingForData && share != null && share >= t.newIssueShareHalt ->
                     findings += Finding(Verdict.HALT, "$label ${issue.errorType ?: "crash"} \"${issue.title}\" hits $hit users (${pct(share)} of this version)")
                 hit >= t.newIssueUsersHold ->
-                    findings += Finding(Verdict.HOLD, "$label ${issue.errorType ?: "crash"} \"${issue.title}\" hits $hit users")
+                    findings += Finding(Verdict.HOLD, "$label ${issue.errorType ?: "crash"} \"${issue.title}\" hits $hit users", countBased = true)
             }
         }
 
@@ -85,10 +86,13 @@ class HealthEvaluator(private val t: Thresholds) {
             )
         }
 
-        val worst = findings.maxOfOrNull { it.verdict } ?: Verdict.GO
-        // Thin data can't prove a release healthy, but a hard HALT signal still counts.
+        // Below min_users, rates and shares swing on one or two crashes, so only absolute counts
+        // (a new issue hitting new_issue_users_hold users) may raise the verdict. Thin data can't
+        // prove a release healthy either, so it stays HOLD (waiting for data) otherwise.
+        val counted = if (waitingForData) findings.filter { it.countBased } else findings
+        val worst = counted.maxOfOrNull { it.verdict } ?: Verdict.GO
         val verdict = if (waitingForData && worst == Verdict.GO) Verdict.HOLD else worst
-        val reasons = findings.sortedByDescending { it.verdict.severity }.map { it.text }.ifEmpty {
+        val reasons = counted.sortedByDescending { it.verdict.severity }.map { it.text }.ifEmpty {
             if (waitingForData) listOf("Only ${users ?: 0} users on this version so far; need ${t.minUsers} to judge it")
             else listOf("Crash numbers are inside every threshold")
         }
@@ -115,7 +119,7 @@ class HealthEvaluator(private val t: Thresholds) {
         else -> "Healthy. Nothing to do."
     }
 
-    private data class Finding(val verdict: Verdict, val text: String)
+    private data class Finding(val verdict: Verdict, val text: String, val countBased: Boolean = false)
 
     private fun pct(v: Double) = String.format(Locale.ROOT, "%.2f%%", v)
     private fun pp(v: Double) = String.format(Locale.ROOT, "%.2f pp", v)

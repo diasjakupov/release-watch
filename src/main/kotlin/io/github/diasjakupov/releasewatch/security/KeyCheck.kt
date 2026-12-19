@@ -4,6 +4,8 @@ import io.github.diasjakupov.releasewatch.AppGraph
 import io.github.diasjakupov.releasewatch.crashlytics.CrashlyticsApi
 import io.github.diasjakupov.releasewatch.play.MetricSetName
 import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * Startup check: for each credential, first whether it is there, then whether it works,
@@ -35,11 +37,17 @@ class KeyCheck(private val graph: AppGraph) {
                 sequenceOf(app.android?.firebaseAppId, app.ios?.firebaseAppId).filterNotNull().map { app to it }
             }.firstOrNull() ?: return@check "loaded as ${graph.firebaseTokens?.clientEmail}; no firebase_app_id in the config to test with"
             val (app, appId) = target
-            val names = api.listReports(app.firebaseProject!!, appId).reports.mapNotNull { it.name?.substringAfterLast('/') }
-            val expected = listOf(CrashlyticsApi.REPORT_TOP_VERSIONS, CrashlyticsApi.REPORT_TOP_ISSUES)
-            val missing = expected - names.toSet()
-            val note = if (missing.isEmpty()) "" else "; reports ${missing.joinToString()} not listed (found: ${names.joinToString().ifEmpty { "none" }})"
-            "read Crashlytics reports for ${app.id} as ${graph.firebaseTokens?.clientEmail}$note"
+            // Ask for the report the watcher really uses. reports.list only returns display names in its
+            // default view, so it can't prove the report exists.
+            val end = Instant.now().truncatedTo(ChronoUnit.HOURS)
+            val report = api.getReport(
+                app.firebaseProject!!, appId, CrashlyticsApi.REPORT_TOP_VERSIONS, end.minus(1, ChronoUnit.DAYS), end,
+                errorTypes = listOf("FATAL"), pageSize = 1,
+            )
+            val note = report.groups.firstOrNull()?.metrics?.firstOrNull()?.let { m ->
+                if (m.crashFreeUsersPercentage == null || m.totalUsersCount == null) "; note: topVersions came back without crash-free users or user counts, so verdicts will stay on waiting for data" else ""
+            } ?: "; no crash data in the last 24 hours"
+            "read Crashlytics ${CrashlyticsApi.REPORT_TOP_VERSIONS} for ${app.id} as ${graph.firebaseTokens?.clientEmail}$note"
         }
 
         lines += check("play_service_account", c.credentials.playServiceAccount != null, graph.playTokens != null) {

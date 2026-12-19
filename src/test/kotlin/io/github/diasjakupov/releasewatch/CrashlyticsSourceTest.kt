@@ -94,4 +94,11 @@ class CrashlyticsSourceTest {
         assertTrue(CrashlyticsSource.compareVersions("3.2", "3.2.1") < 0)
         assertEquals(0, CrashlyticsSource.compareVersions("3.2.0", "3.2.0"))
     }
+
+    @Test fun `stack lookup uses the project from the event name`() = runTest {
+        val events = FakeServer { _ -> json("""{"events":[]}""") }
+        CrashlyticsApi(events.client, fakeTokens).getEventStack("plimm-prod", "1:111:ios:bbb", "projects/123456/apps/1:111:ios:bbb/events/e1")
+        val url = events.seen.single().url
+        assertTrue(url.contains("/v1alpha/projects/123456/apps/1:111:ios:bbb/events:batchGet"), url)
+    }
 }

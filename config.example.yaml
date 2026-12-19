@@ -29,6 +29,8 @@ credentials:
 
 alerts:
   notify_recovery: true
+  # Don't re-announce HOLD for a version within this many hours of an earlier HOLD/HALT (0 = off).
+  hold_repeat_hours: 6
   # slack:
   #   webhook_url_file: /keys/slack-webhook-url
   # telegram:
@@ -55,7 +57,7 @@ apps:
     android:
       package_name: com.example.plimm
       firebase_app_id: "1:1234567890:android:abcdef123456"
-      track: production
+      track: production   # or the testing track the release is on, e.g. alpha
     ios:
       app_store_id: "1234567890"
       bundle_id: com.example.plimm

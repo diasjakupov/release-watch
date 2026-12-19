@@ -106,7 +106,9 @@ data class HealthReport(
     @SerialName("top_issues") val topIssues: List<IssueSummary> = emptyList(),
     val vitals: PlayVitals? = null,
     val status: ReleaseStatus? = null,
-    /** Sources that failed during this check, e.g. "crashlytics: 403". */
+    /** Sources missing or failed during this check, e.g. "crashlytics: 403". */
     val gaps: List<String> = emptyList(),
+    /** The subset of gaps that were calls that failed (not sources left out of the config). */
+    @SerialName("source_errors") val sourceErrors: List<String> = emptyList(),
     @SerialName("checked_at") val checkedAt: String,
 )

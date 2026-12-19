@@ -105,6 +105,29 @@ class Store(path: String) : AutoCloseable {
         }
     }
 
+    /**
+     * The worst verdict recorded for this app, platform and version since a time, counting a
+     * "waiting for data" HOLD as GO. Null when there is none.
+     */
+    suspend fun worstVerdictSince(app: String, platform: Platform, version: String?, since: Instant): Verdict? = io {
+        connection.prepareStatement(
+            "SELECT verdict, waiting_for_data FROM snapshots WHERE app=? AND platform=? AND version IS ? AND taken_at >= ?",
+        ).use { ps ->
+            ps.setString(1, app)
+            ps.setString(2, platform.id)
+            ps.setString(3, version)
+            ps.setString(4, since.toString())
+            ps.executeQuery().use { rs ->
+                var worst: Verdict? = null
+                while (rs.next()) {
+                    val v = if (rs.getInt(2) == 1) Verdict.GO else Verdict.valueOf(rs.getString(1))
+                    if (worst == null || v.severity > worst.severity) worst = v
+                }
+                worst
+            }
+        }
+    }
+
     suspend fun log(app: String?, platform: Platform?, kind: LogKind, message: String, at: Instant = Instant.now()) = io {
         connection.prepareStatement("INSERT INTO watch_log(app, platform, at, kind, message) VALUES (?,?,?,?,?)").use { ps ->
             ps.setString(1, app)

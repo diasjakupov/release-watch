@@ -75,8 +75,10 @@ class ReleaseService(
     suspend fun health(appId: String, platform: Platform, version: String? = null): HealthReport {
         val app = app(appId)
         val gaps = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        suspend fun <T> tryRead(what: String, block: suspend () -> T): T? = attempt(gaps, errors, what, block)
 
-        val status = attempt(gaps, "store status") { status(appId, platform) }
+        val status = tryRead("store status") { status(appId, platform) }
         val wantedVersion: String?
         val wantedBuild: String?
         if (version != null) {
@@ -100,7 +102,7 @@ class ReleaseService(
         } else if (crashlytics == null) {
             gaps += "crashlytics: no Firebase service account configured"
         } else {
-            val pair = attempt(gaps, "crashlytics versions") {
+            val pair = tryRead("crashlytics versions") {
                 crashlytics.versions(app.firebaseProject, firebaseAppId, window, platform, wantedVersion, wantedBuild)
             }
             current = pair?.current
@@ -108,7 +110,7 @@ class ReleaseService(
             if (current != null) {
                 val names = pair!!.all.filter { it.displayVersion == current.displayVersion && (wantedBuild == null || it.buildVersion == wantedBuild) }
                     .map { it.displayName }.ifEmpty { listOf(current.displayName) }
-                issues = attempt(gaps, "crashlytics issues") {
+                issues = tryRead("crashlytics issues") {
                     crashlytics.topIssues(app.firebaseProject, firebaseAppId, window, platform, names)
                 }.orEmpty()
             }
@@ -120,7 +122,7 @@ class ReleaseService(
             when {
                 playVitals == null -> gaps += "play vitals: no Play service account configured"
                 build == null -> gaps += "play vitals: version code unknown"
-                else -> vitals = attempt(gaps, "play vitals") { playVitals.vitals(app.android!!.packageName, build) }
+                else -> vitals = tryRead("play vitals") { playVitals.vitals(app.android!!.packageName, build) }
             }
         }
 
@@ -141,6 +143,7 @@ class ReleaseService(
             vitals = vitals,
             status = status,
             gaps = gaps,
+            sourceErrors = errors,
             checkedAt = clock.instant().toString(),
         )
     }
@@ -167,12 +170,17 @@ class ReleaseService(
         throw last!!
     }
 
-    private suspend fun <T> attempt(gaps: MutableList<String>, what: String, block: suspend () -> T): T? = try {
+    private suspend fun <T> attempt(gaps: MutableList<String>, errors: MutableList<String>, what: String, block: suspend () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
         throw e
+    } catch (e: NotConfiguredException) {
+        gaps += "$what: ${e.message}"
+        null
     } catch (e: Exception) {
-        gaps += "$what: ${e.message ?: e::class.simpleName}"
+        val line = "$what: ${e.message ?: e::class.simpleName}"
+        gaps += line
+        errors += line
         null
     }
 

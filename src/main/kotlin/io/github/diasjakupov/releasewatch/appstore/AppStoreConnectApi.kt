@@ -32,8 +32,11 @@ class AppStoreConnectApi(
         }.ensureOk(SERVICE)
     }
 
-    /** Recent iOS versions of an app with their phased release, newest first. */
-    suspend fun versions(appId: String, limit: Int = 5): List<AppStoreVersionInfo> {
+    /**
+     * iOS versions of an app with their phased release, newest first. Apple doesn't document the
+     * order of this list and has no sort parameter, so read up to its maximum page and sort here.
+     */
+    suspend fun versions(appId: String, limit: Int = 200): List<AppStoreVersionInfo> {
         val doc: VersionsDocument = http.get("$baseUrl/apps/$appId/appStoreVersions") {
             bearerAuth(tokens.token())
             parameter("filter[platform]", "IOS")
