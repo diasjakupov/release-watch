@@ -40,3 +40,15 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Simulated release benchmark: replays synthetic releases through the real watcher.
+// Writes build/benchmark/RESULTS.md. Pass -Pseed=N to change the random seed.
+tasks.register<JavaExec>("benchmark") {
+    group = "verification"
+    description = "Replays simulated releases through the watcher and writes build/benchmark/RESULTS.md"
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.github.diasjakupov.releasewatch.bench.ReleaseBenchmarkKt")
+    jvmArgs("-Dorg.slf4j.simpleLogger.defaultLogLevel=error", "-Dorg.slf4j.simpleLogger.log.io.github.diasjakupov=error", "-Dkotlin-logging.logStartupMessage=false")
+    args((project.findProperty("seed") ?: "42").toString(), layout.buildDirectory.file("benchmark/RESULTS.md").get().asFile.path)
+}

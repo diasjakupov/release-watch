@@ -51,14 +51,14 @@ thresholds:
   new_issue_share_halt: 1.0
 
 apps:
-  - id: plimm
-    name: Plimm
+  - id: myapp
+    name: My App
     firebase_project: your-firebase-project-id
     android:
-      package_name: com.example.plimm
+      package_name: com.example.myapp
       firebase_app_id: "1:1234567890:android:abcdef123456"
       track: production   # or the testing track the release is on, e.g. alpha
     ios:
       app_store_id: "1234567890"
-      bundle_id: com.example.plimm
+      bundle_id: com.example.myapp
       firebase_app_id: "1:1234567890:ios:abcdef123456"
