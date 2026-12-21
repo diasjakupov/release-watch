@@ -127,8 +127,15 @@ Where it does worse, also from the same simulation:
 - **Slow regressions show up late.** An older crash that starts firing for 0.5% more users per day
   raised a HOLD about 40 hours later and never reached HALT within the week.
 
-Real numbers from a live app will go in [docs/benchmarks.md](docs/benchmarks.md#real-world-results)
-after the first production run.
+### Share your numbers
+
+Real numbers from live apps will replace the simulation over time, and they decide which rules get
+tuned first. If you run release-watch on a real release, please share what happened: open a
+["Share your release stats" issue](https://github.com/diasjakupov/release-watch/issues/new?template=release-stats.yml),
+post in [Discussions](https://github.com/diasjakupov/release-watch/discussions), or send a pull request
+that adds your row to [docs/benchmarks.md](docs/benchmarks.md#real-world-results). Platform, rough
+user count, verdicts seen and time to HALT (or alerts you didn't need) are enough. Leave out app ids
+and anything private.
 
 ## Known gaps
 

@@ -1,0 +1,54 @@
+title: "Release stats: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing. Remove app ids, package names, bundle ids, Firebase project ids, URLs,
+        tokens and anything else private before you submit. Rounded numbers are fine.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Android, iOS, Both]
+    validations:
+      required: true
+  - type: dropdown
+    id: dau
+    attributes:
+      label: Daily active users (all versions)
+      options: ["Under 1,000", "1,000 to 10,000", "10,000 to 100,000", "100,000 to 1 million", "Over 1 million"]
+    validations:
+      required: true
+  - type: input
+    id: rollout
+    attributes:
+      label: Track and rollout
+      placeholder: "production, 10% staged rollout / App Store phased release day 3"
+  - type: textarea
+    id: verdicts
+    attributes:
+      label: Verdicts seen
+      description: Which verdicts the release got and roughly when, counted from when it started rolling out.
+      placeholder: "HOLD (waiting for data) hours 1 to 6, GO from hour 7, no alerts"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Time to HALT or false alerts
+      description: For a bad release, hours from rollout start (or from when you know the bug started) to the first HOLD and HALT alert. For a clean release, any alerts you didn't need.
+  - type: textarea
+    id: console-match
+    attributes:
+      label: Did the numbers match the Firebase and Play consoles?
+  - type: input
+    id: version
+    attributes:
+      label: release-watch version or commit
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Thresholds you changed from the defaults (optional)

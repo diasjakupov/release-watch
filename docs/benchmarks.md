@@ -67,3 +67,9 @@ If you change the rules or the alert policy, include the before and after tables
 None yet. This section will hold numbers from real releases once release-watch has run on a live app:
 time from a bad build reaching users to the first alert, alerts on clean releases, and how often the
 numbers matched the Firebase and Play consoles.
+
+To add yours, open a "Share your release stats" issue or send a pull request with a row here:
+
+| Platform | Daily users | Rollout | Release | First HOLD / HALT alert | Alerts not needed | Matched consoles | Version |
+|---|---|---|---|---|---|---|---|
+| | | | clean or bad | hours from start | | yes / partly / no | |
