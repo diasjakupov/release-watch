@@ -139,8 +139,15 @@ after the first production run.
 - The full multi-stage `docker build` hasn't been run end to end; the runtime image has.
 - No OAuth or public hosting mode yet. Run it on localhost or behind TLS.
 
-If you run it on a real app, an issue with what matched and what didn't is the most useful thing you
-can send. See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Feedback welcome
+
+This is my first open source project, so feedback of any kind is very welcome: bugs, confusing docs,
+a rule that fires too often, or a feature you'd want before trying it. Open an
+[issue](https://github.com/diasjakupov/release-watch/issues) or start a
+[discussion](https://github.com/diasjakupov/release-watch/discussions).
+
+If you run it on a real app, telling me what matched the Firebase and Play consoles and what didn't is
+the most useful thing you can send. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
