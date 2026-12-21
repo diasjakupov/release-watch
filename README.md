@@ -1,12 +1,15 @@
-# release-watch
+# release-watch: release monitoring MCP server for iOS and Android
+
+release-watch is a self-hosted MCP server that monitors App Store Connect and Google Play releases
+and Crashlytics crash rates, and helps you halt a bad rollout when crashes spike.
 
 **Your AI agent watches every iOS and Android rollout, so you don't have to keep Crashlytics open.**
 
-release-watch is a self-hosted [MCP](https://modelcontextprotocol.io) server. Every hour it reads
-Crashlytics, Google Play vitals, your Play staged rollout and your App Store phased release, rates
-each live release **GO**, **HOLD** or **HALT**, and pings Slack or Telegram the moment a release gets
-worse. Any agent that speaks MCP (Claude Code, Claude Desktop, Cursor and others) can ask it what's
-going on and, if you allow it, halt the rollout for you.
+Every hour it reads Crashlytics, Google Play vitals, your Play staged rollout and your App Store
+phased release, rates each live release **GO**, **HOLD** or **HALT**, and pings Slack or Telegram the
+moment a release gets worse. Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude
+Code, Claude Desktop, Cursor and others) can ask it what's going on and, if you allow it, halt the
+Play rollout or pause the App Store phased release.
 
 ![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
 
@@ -136,6 +139,51 @@ post in [Discussions](https://github.com/diasjakupov/release-watch/discussions),
 that adds your row to [docs/benchmarks.md](docs/benchmarks.md#real-world-results). Platform, rough
 user count, verdicts seen and time to HALT (or alerts you didn't need) are enough. Leave out app ids
 and anything private.
+
+## FAQ
+
+### How do I stop a bad Google Play staged rollout automatically when crashes spike?
+
+release-watch checks the release every hour and rates it HALT when crash-free users drop, Play crash
+or ANR rates pass Google's bad-behaviour lines, or a new fatal crash spreads. It alerts Slack or
+Telegram right away. With `allow_writes: true`, your AI agent can then call `halt_rollout` with
+`confirm: true`. It never halts on its own without that confirmed call.
+
+### Can it pause an App Store phased release on a crash spike?
+
+Yes, the same way: the agent calls `pause_phased_release` with `confirm: true`, and
+`resume_phased_release` once a fix is out. This needs an App Store Connect API key.
+
+### Does it work with Claude Code, Claude Desktop, Cursor or other AI agents?
+
+It works with any MCP client that supports Streamable HTTP or stdio. The README shows the Claude Code
+command; [docs/setup.md](docs/setup.md) has a stdio config for clients that start servers themselves.
+
+### Is it self-hosted? What data leaves my server?
+
+Yes. Your keys stay on your machine. The server only calls the Crashlytics, Google Play and App Store
+Connect APIs, plus Slack or Telegram if you set them up. Whatever your agent asks for (crash numbers,
+issue titles, a short stack) goes to that agent and the model behind it, so pick an agent you trust
+with crash data.
+
+### Is this a release automation tool like fastlane?
+
+No. It doesn't build, sign or upload anything. It watches what you already shipped and works next to
+fastlane or any CI.
+
+### How is it different from Crashlytics alerts?
+
+Crashlytics can tell you about new or trending issues. release-watch adds one verdict per release that
+combines crash numbers with the rollout state on both stores, compares against the previous version,
+and lets an agent act on it.
+
+### Do I need all of Crashlytics, Play and App Store Connect?
+
+No. Each source is optional. The verdict uses what you configure and lists what was missing.
+
+### Is it ready for production?
+
+Not yet. It's alpha and hasn't run on a real app. See the known gaps below.
 
 ## Known gaps
 
