@@ -52,3 +52,13 @@ tasks.register<JavaExec>("benchmark") {
     jvmArgs("-Dorg.slf4j.simpleLogger.defaultLogLevel=error", "-Dorg.slf4j.simpleLogger.log.io.github.diasjakupov=error", "-Dkotlin-logging.logStartupMessage=false")
     args((project.findProperty("seed") ?: "42").toString(), layout.buildDirectory.file("benchmark/RESULTS.md").get().asFile.path)
 }
+
+// Transcript of one simulated bad release, used to render docs/demo.gif.
+tasks.register<JavaExec>("demoTranscript") {
+    group = "verification"
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("io.github.diasjakupov.releasewatch.bench.DemoTranscript")
+    jvmArgs("-Dorg.slf4j.simpleLogger.defaultLogLevel=error", "-Dorg.slf4j.simpleLogger.log.io.github.diasjakupov=error", "-Dkotlin-logging.logStartupMessage=false")
+    args("4242", layout.buildDirectory.file("benchmark/demo.txt").get().asFile.path)
+}

@@ -133,15 +133,20 @@ private class RecordingNotifier : Notifier {
     override val name = "bench"
     var hour = 0
     val alerts = mutableListOf<Pair<Int, Verdict>>()
-    override suspend fun send(message: AlertMessage) { alerts += hour to message.verdict }
+    val texts = mutableListOf<Pair<Int, String>>()
+    override suspend fun send(message: AlertMessage) {
+        alerts += hour to message.verdict
+        texts += hour to message.plainText()
+    }
 }
 
-data class RunResult(val alerts: List<Pair<Int, Verdict>>, val trajectory: Trajectory)
+data class RunResult(val alerts: List<Pair<Int, Verdict>>, val trajectory: Trajectory, val texts: List<Pair<Int, String>> = emptyList(), val verdicts: Map<Int, String> = emptyMap())
 
 private val START: Instant = Instant.parse("2027-01-04T00:00:00Z")
 private const val PREV_USERS = 40_000L
 
-fun replay(s: Scenario, t: Trajectory, checkEveryHours: Int, firstCheckHour: Int = 1): RunResult = runBlocking {
+fun replay(s: Scenario, t: Trajectory, checkEveryHours: Int, firstCheckHour: Int = 1, lastHour: Int = HOURS): RunResult = runBlocking {
+    val verdicts = sortedMapOf<Int, String>()
     val clock = SimClock(START)
     var hour = 0
     val server = FakeServer { req ->
@@ -162,15 +167,20 @@ fun replay(s: Scenario, t: Trajectory, checkEveryHours: Int, firstCheckHour: Int
     Store(":memory:").use { store ->
         val watcher = Watcher(config, service, store, listOf(notifier), clock)
         var h = firstCheckHour
-        while (h <= HOURS) {
+        while (h <= lastHour) {
             hour = h
             notifier.hour = h
             clock.now = START.plusSeconds(h * 3600L)
-            watcher.checkAll()
+            val o = watcher.checkAll().single()
+            verdicts[h] = when {
+                o.verdict == null -> "no data (API error), last verdict kept"
+                o.waitingForData -> "${o.verdict} (waiting for data)"
+                else -> o.verdict.name
+            }
             h += checkEveryHours
         }
     }
-    RunResult(notifier.alerts.toList(), t)
+    RunResult(notifier.alerts.toList(), t, notifier.texts.toList(), verdicts)
 }
 
 private fun versionsJson(t: Trajectory, h: Int, s: Scenario): String {
@@ -337,4 +347,27 @@ fun report(rows: List<Row>, seed: Int): String = buildString {
     appendLine("- The previous version is stable with 40,000 users. Default thresholds from config.example.yaml.")
     appendLine("- The \"daily check\" row runs the same rules once every 24 hours at a random hour, as a stand-in for someone opening Crashlytics once a day. It doesn't model a person reading the numbers differently.")
     appendLine("- Not modelled: Crashlytics reporting delay, the 72-hour window rolling past the release start, per-device differences, Play vitals.")
+}
+
+/** One hourly run of the crash-spike scenario as a plain transcript, for the demo GIF. */
+object DemoTranscript {
+    @JvmStatic fun main(args: Array<String>) {
+        val s = SCENARIOS.first { it.name == "crash-spike" }
+        val t = simulate(s, Random(args.firstOrNull()?.toIntOrNull() ?: 4242))
+        val r = replay(s, t, 1, 1, lastHour = 36)
+        val haltHour = r.alerts.firstOrNull { it.second == Verdict.HALT }?.first ?: 36
+        val out = StringBuilder()
+        for ((h, v) in r.verdicts) {
+            if (h > haltHour) break
+            val users = t.users[h]
+            val crashed = t.baseCrashed[h] + t.bugCrashed[h]
+            val cfu = if (users > 0) 100.0 * (users - crashed) / users else 100.0
+            out.appendLine(String.format(Locale.ROOT, "CHECK|hour %2d  2.0.0  users %4d  crash-free %6.2f%%  %s", h, users, cfu, v))
+            r.texts.filter { it.first == h }.forEach { (_, text) -> text.lines().forEach { out.appendLine("ALERT|$it") } }
+        }
+        val file = File(args.getOrNull(1) ?: "build/benchmark/demo.txt")
+        file.parentFile.mkdirs()
+        file.writeText(out.toString())
+        print(out)
+    }
 }

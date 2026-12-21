@@ -8,6 +8,8 @@ each live release **GO**, **HOLD** or **HALT**, and pings Slack or Telegram the 
 worse. Any agent that speaks MCP (Claude Code, Claude Desktop, Cursor and others) can ask it what's
 going on and, if you allow it, halt the rollout for you.
 
+![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
+
 An example of what a conversation looks like (illustrative, not real output):
 
 ```text
