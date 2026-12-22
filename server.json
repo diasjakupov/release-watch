@@ -1,0 +1,72 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.diasjakupov/release-watch",
+  "title": "release-watch",
+  "description": "Watches App Store and Google Play rollouts and Crashlytics crashes; rates each release GO/HOLD/HALT",
+  "repository": {
+    "url": "https://github.com/diasjakupov/release-watch",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/diasjakupov/release-watch",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/diasjakupov/release-watch:0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "Folder with config.yaml (see config.example.yaml in the repository), mounted read-only",
+          "value": "type=bind,src={config_dir},dst=/config,readonly",
+          "isRequired": true,
+          "variables": {
+            "config_dir": {
+              "description": "Folder on the host that holds config.yaml",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        },
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "Folder with the Firebase, Play and App Store Connect key files, mounted read-only",
+          "value": "type=bind,src={keys_dir},dst=/keys,readonly",
+          "isRequired": true,
+          "variables": {
+            "keys_dir": {
+              "description": "Folder on the host that holds the key files",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        },
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "Writable folder for the SQLite history of checks and alerts",
+          "value": "type=bind,src={data_dir},dst=/data",
+          "isRequired": true,
+          "variables": {
+            "data_dir": {
+              "description": "Folder on the host for release-watch data",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "valueHint": "command",
+          "value": "stdio"
+        }
+      ]
+    }
+  ]
+}
