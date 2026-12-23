@@ -1,50 +1,73 @@
-# release-watch: release monitoring MCP server for iOS and Android
+# release-watch: release health for your AI agent
 
-release-watch is a self-hosted MCP server that monitors App Store Connect and Google Play releases
-and Crashlytics crash rates, and helps you halt a bad rollout when crashes spike.
+**Give your agent the facts about every iOS and Android rollout, so it can tell you whether a release is safe to push further, and pause it when it isn't.**
 
-**Your AI agent watches every iOS and Android rollout, so you don't have to keep Crashlytics open.**
+release-watch is a self-hosted [MCP](https://modelcontextprotocol.io) server. It reads Crashlytics,
+Google Play vitals, your Play staged rollout and your App Store phased release, and turns them into
+one verdict per release: **GO**, **HOLD** or **HALT**, with the reasons. Your agent (Claude Code,
+Claude Desktop, Cursor or any other MCP client) asks release-watch instead of you opening two
+consoles. If you turn writes on, the agent can also halt a Play rollout or pause an App Store phased
+release, always through a call with `confirm: true`.
 
-Every hour it reads Crashlytics, Google Play vitals, your Play staged rollout and your App Store
-phased release, rates each live release **GO**, **HOLD** or **HALT**, and pings Slack or Telegram the
-moment a release gets worse. Any agent that speaks [MCP](https://modelcontextprotocol.io) (Claude
-Code, Claude Desktop, Cursor and others) can ask it what's going on and, if you allow it, halt the
-Play rollout or pause the App Store phased release.
+release-watch also checks every hour on its own and posts to Slack or Telegram when a release gets
+worse, so releases are still watched when no agent is running.
 
-![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
-
-An example of what a conversation looks like (illustrative, not real output):
+An example conversation (illustrative, not real output):
 
 ```text
-You:    Is the Android rollout healthy?
-Agent:  HALT. 2.0.0 (200) is at 10% rollout. A new crash "NullPointerException in
-        CheckoutViewModel.pay" hits 1.4% of users on this version, first seen in 2.0.0.
-        Crash-free users are 98.1% vs 99.6% on 1.9.0. Suggested action: halt the rollout.
-        Want me to call halt_rollout?
+You:    I want to take 3.2 to 50% on Play. Is it safe?
+Agent:  Not yet. release-watch says HOLD for 3.2.0 (412) at 20% rollout:
+        - crash-free users 99.2% vs 99.6% on 3.1.0, a 0.4 pp drop (hold line is 0.3 pp)
+        - new crash "IllegalStateException in SyncWorker", 14 users, first seen in 3.2.0
+        I'd keep it at 20%. Want the stack for that crash?
+You:    Yes. And if it gets to HALT, stop the rollout.
+Agent:  Here's the stack: ...
+
+(two hours later)
+You:    Check 3.2 again.
+Agent:  It's HALT now: crash-free users fell to 97.9%. You asked me to stop it at HALT,
+        so I called halt_rollout with confirm: true. The 3.2.0 rollout is halted at 20%.
 ```
+
+Things to ask your agent:
+
+- "Is the Android rollout safe to raise?"
+- "Check every app and tell me anything that isn't GO."
+- "Why is iOS on HOLD? Show me the top new crash."
+- "If the iOS release reaches HALT, pause the phased release." (needs `allow_writes: true`)
+
+![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
 
 > **Status: alpha (v0.1).** Built against the public API docs and tested against faked API responses.
 > It has not yet been run against a real app. See [Known gaps](#known-gaps) before you rely on it.
 
 ## Why
 
-A staged rollout only protects you if someone is watching it. Most teams check crash numbers when
-they remember to, often once a day. In a simulated benchmark (below), hourly checks with the same
-rules sent the HALT alert about **16 hours sooner** than a once-a-day check and caught the bad build
-with **half as many users** on it.
+An agent can only make a release call if it can see the release. Today that means you open Play
+Console, App Store Connect and Crashlytics and read the numbers to it. release-watch gives the agent
+those numbers directly, already compared with the previous version, so "is it safe?" gets a checked
+answer with reasons instead of a guess.
 
-What you get:
+It's built for teams that already use staged rollouts or phased releases and already work with an
+agent. If you ship to a few hundred users and read every crash yourself, you probably don't need it.
+
+What the agent gets:
 
 - **One verdict per release, with reasons.** Crash-free users against the previous version, Play
   crash and ANR rates against Google's "bad behaviour" lines, new and regressed fatal issues.
-- **Alerts only when it gets worse.** GO to HOLD, HOLD to HALT, and back to GO. Thin data on a fresh
-  rollout stays quiet, and an API outage doesn't read as a recovery.
 - **Both stores in one place.** Play staged rollout % and App Store phased release day, next to the
   crash data for that exact build.
-- **Writes off by default.** Halt, change rollout %, pause or resume phased release only work with
-  `allow_writes: true`, and every call without `confirm: true` is just a preview. Every write is logged.
+- **Actions it can take, only if you allow them.** Halt, change rollout %, pause or resume phased
+  release only work with `allow_writes: true`, and every call without `confirm: true` is just a
+  preview. Every write is logged.
+- **Alerts when nobody asks.** The hourly check posts to Slack or Telegram when a release gets worse
+  (GO to HOLD, HOLD to HALT, and back to GO). Thin data on a fresh rollout stays quiet, and an API
+  outage doesn't read as a recovery.
 - **Your keys stay on your machine.** Keys are mounted read-only, never logged, and no tool returns a
   key, a key path or the config.
+
+In a simulated benchmark (below), hourly checks with the same rules sent the HALT alert about
+**16 hours sooner** than a once-a-day check and caught the bad build with **half as many users** on it.
 
 ## How a release is rated
 
