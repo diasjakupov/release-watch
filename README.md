@@ -40,7 +40,8 @@ Things to ask your agent:
 ![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
 
 > **Status: alpha (v0.2).** The Grafana and MCP sources were run against a real Grafana. Everything else is
-> built from the public API docs and tested against faked API responses. No real app has been watched yet. See [Known gaps](#known-gaps) before you rely on it.
+> built from the public API docs and tested against faked API responses. Connected to its
+> first real app; no release watched there yet. See [Known gaps](#known-gaps) before you rely on it.
 
 ## Why
 
@@ -228,7 +229,7 @@ No. Each source is optional. The verdict uses what you configure and lists what 
 
 ### Is it ready for production?
 
-Not yet. It's alpha and hasn't run on a real app. See the known gaps below.
+Not yet. It's alpha and hasn't watched a release on a real app. See the known gaps below.
 
 ## Known gaps
 
