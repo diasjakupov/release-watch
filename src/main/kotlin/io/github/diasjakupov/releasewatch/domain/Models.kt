@@ -38,6 +38,9 @@ data class ReleaseStatus(
     /** App Store phased release: ACTIVE, PAUSED, COMPLETE, INACTIVE. */
     @SerialName("phased_release_state") val phasedReleaseState: String? = null,
     @SerialName("phased_release_day") val phasedReleaseDay: Int? = null,
+    /** The version this one replaces, when the store still lists it. Sources compare against it. */
+    @SerialName("previous_version") val previousVersion: String? = null,
+    @SerialName("previous_build") val previousBuild: String? = null,
     /** Other versions still on the track (Play keeps older releases while a new one rolls out). */
     @SerialName("other_releases") val otherReleases: List<String> = emptyList(),
 )
@@ -81,14 +84,64 @@ data class PlayVitals(
     val days: List<String> = emptyList(),
 )
 
-/** Everything the rules look at for one release. */
+/** What one crash tool says about this version and the one before it. */
 @Serializable
-data class HealthInput(
+data class CrashReading(
+    /** Name shown in reasons, e.g. "Crashlytics" or "Sentry". */
+    val source: String,
     val current: VersionCrashStats?,
     val previous: VersionCrashStats?,
     val issues: List<IssueSummary> = emptyList(),
-    val vitals: PlayVitals? = null,
 )
+
+@Serializable
+enum class SignalScope {
+    /** The number is for this app version only. */
+    @SerialName("version") VERSION,
+    /** The number covers the whole app, so it can't be blamed on one release. */
+    @SerialName("app") APP,
+}
+
+/** One number from a telemetry source, for the version being judged and the one before it. */
+@Serializable
+data class SignalReading(
+    val name: String,
+    /** Which source gave it, e.g. "grafana". */
+    val source: String,
+    val scope: SignalScope,
+    val unit: String,
+    /** Null when the source had no number for this version; [note] says why. */
+    val value: Double?,
+    /** How many events, requests or users the number is based on, when the source can tell. */
+    val samples: Double? = null,
+    @SerialName("previous_version") val previousVersion: String? = null,
+    @SerialName("previous_value") val previousValue: Double? = null,
+    @SerialName("previous_samples") val previousSamples: Double? = null,
+    /** Set by the rules: GO, HOLD or HALT, or null when the number was not judged. */
+    val verdict: Verdict? = null,
+    /** Why there is no number, or why it wasn't judged. */
+    val note: String? = null,
+) {
+    /** How this signal is named in raised_by and unread. */
+    val key: String get() = "$source: $name"
+}
+
+/** Everything the rules look at for one release. */
+data class HealthInput(
+    val crash: List<CrashReading>,
+    val vitals: PlayVitals? = null,
+    val signals: List<SignalReading> = emptyList(),
+    /** False when this app has no crash source at all, so the verdict rests on the signals. */
+    val crashExpected: Boolean = true,
+) {
+    /** The common case of one crash tool. */
+    constructor(
+        current: VersionCrashStats?,
+        previous: VersionCrashStats?,
+        issues: List<IssueSummary> = emptyList(),
+        vitals: PlayVitals? = null,
+    ) : this(listOf(CrashReading("Crashlytics", current, previous, issues)), vitals)
+}
 
 @Serializable
 data class HealthReport(
@@ -105,6 +158,14 @@ data class HealthReport(
     @SerialName("new_or_regressed_issues") val newOrRegressedIssues: List<IssueSummary> = emptyList(),
     @SerialName("top_issues") val topIssues: List<IssueSummary> = emptyList(),
     val vitals: PlayVitals? = null,
+    /** Readings from further crash tools, when more than one is set up. */
+    @SerialName("other_crash_sources") val otherCrashSources: List<CrashReading> = emptyList(),
+    /** Numbers from the signals in the config: Grafana, Amplitude, MCP servers. */
+    val signals: List<SignalReading> = emptyList(),
+    /** Every source or signal behind a HOLD or HALT, with the worst it said. */
+    @SerialName("raised_by") val raisedBy: Map<String, Verdict> = emptyMap(),
+    /** Sources or signals that are set up but gave nothing that could be judged this run. */
+    val unread: List<String> = emptyList(),
     val status: ReleaseStatus? = null,
     /** Sources missing or failed during this check, e.g. "crashlytics: 403". */
     val gaps: List<String> = emptyList(),

@@ -1,17 +1,36 @@
 package io.github.diasjakupov.releasewatch.crashlytics
 
+import io.github.diasjakupov.releasewatch.config.AppConfig
 import io.github.diasjakupov.releasewatch.domain.IssueSummary
 import io.github.diasjakupov.releasewatch.domain.Platform
 import io.github.diasjakupov.releasewatch.domain.VersionCrashStats
+import io.github.diasjakupov.releasewatch.domain.VersionPair
+import io.github.diasjakupov.releasewatch.domain.Versions
+import io.github.diasjakupov.releasewatch.sources.CrashSource
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /** Turns Crashlytics reports into the numbers the health rules need. */
-class CrashlyticsSource(private val api: CrashlyticsApi, private val clock: Clock = Clock.systemUTC()) {
+class CrashlyticsSource(private val api: CrashlyticsApi, private val clock: Clock = Clock.systemUTC()) : CrashSource {
+    override val label = "Crashlytics"
 
-    data class VersionPair(val current: VersionCrashStats?, val previous: VersionCrashStats?, val all: List<VersionCrashStats>)
+    override fun missing(app: AppConfig, platform: Platform): String? =
+        if (app.firebaseProject == null || firebaseAppId(app, platform) == null) "no firebase_app_id for ${platform.id}" else null
+
+    override suspend fun versions(app: AppConfig, platform: Platform, window: Duration, version: String?, build: String?): VersionPair =
+        versions(app.firebaseProject!!, firebaseAppId(app, platform)!!, window, platform, version, build)
+
+    override suspend fun issues(app: AppConfig, platform: Platform, window: Duration, pair: VersionPair, build: String?): List<IssueSummary> {
+        val current = pair.current ?: return emptyList()
+        val names = pair.all.filter { it.displayVersion == current.displayVersion && (build == null || it.buildVersion == build) }
+            .map { it.displayName }.ifEmpty { listOf(current.displayName) }
+        return topIssues(app.firebaseProject!!, firebaseAppId(app, platform)!!, window, platform, names)
+    }
+
+    private fun firebaseAppId(app: AppConfig, platform: Platform) =
+        if (platform == Platform.ANDROID) app.android?.firebaseAppId else app.ios?.firebaseAppId
 
     /**
      * Crash-free numbers per version over the window, for fatal crashes only.
@@ -24,9 +43,7 @@ class CrashlyticsSource(private val api: CrashlyticsApi, private val clock: Cloc
             errorTypes = fatalTypes(platform), pageSize = 50,
         )
         val all = report.groups.mapNotNull { it.toStats() }
-        val current = pickCurrent(all, platform, version, build)
-        val previous = current?.let { cur -> all.filter { isOlder(it, cur, platform) }.maxWithOrNull(versionOrder(platform)) }
-        return VersionPair(current, previous, all)
+        return Versions.pair(all, platform, version, build)
     }
 
     suspend fun topIssues(project: String, appId: String, window: Duration, platform: Platform, displayNames: List<String>, limit: Int = 10): List<IssueSummary> {
@@ -100,73 +117,6 @@ class CrashlyticsSource(private val api: CrashlyticsApi, private val clock: Cloc
             signals = signals.mapNotNull { it.signal },
             url = uri,
         )
-
-        /**
-         * For Android, a version code identifies one build. For iOS the same display version
-         * may have several builds in Crashlytics, so all of them are merged into one line.
-         */
-        internal fun pickCurrent(all: List<VersionCrashStats>, platform: Platform, version: String?, build: String?): VersionCrashStats? {
-            if (platform == Platform.ANDROID && build != null) {
-                all.firstOrNull { it.buildVersion == build }?.let { return it }
-            }
-            if (version == null) return all.maxWithOrNull(versionOrder(platform))
-            val matches = all.filter { it.displayVersion == version }
-            return when (matches.size) {
-                0 -> null
-                1 -> matches.single()
-                else -> merge(matches)
-            }
-        }
-
-        /** Merges builds of one version, weighting crash-free rates by users. Users across builds may overlap, so totals are approximate. */
-        internal fun merge(builds: List<VersionCrashStats>): VersionCrashStats {
-            val users = builds.sumOf { it.totalUsers ?: 0 }
-            fun weighted(f: (VersionCrashStats) -> Double?): Double? {
-                val withData = builds.filter { f(it) != null && (it.totalUsers ?: 0) > 0 }
-                if (withData.isEmpty()) return builds.firstNotNullOfOrNull(f)
-                val w = withData.sumOf { it.totalUsers!! }.toDouble()
-                return withData.sumOf { f(it)!! * it.totalUsers!! } / w
-            }
-            return VersionCrashStats(
-                displayName = builds.joinToString(", ") { it.displayName },
-                displayVersion = builds.first().displayVersion,
-                buildVersion = null,
-                crashFreeUsers = weighted { it.crashFreeUsers },
-                crashFreeSessions = weighted { it.crashFreeSessions },
-                totalUsers = users,
-                impactedUsers = builds.sumOf { it.impactedUsers ?: 0 },
-            )
-        }
-
-        internal fun versionOrder(platform: Platform): Comparator<VersionCrashStats> =
-            if (platform == Platform.ANDROID) {
-                compareBy<VersionCrashStats> { it.buildVersion?.toLongOrNull() ?: -1 }
-                    .thenComparator { a, b -> compareVersions(a.displayVersion, b.displayVersion) }
-            } else {
-                Comparator { a, b -> compareVersions(a.displayVersion, b.displayVersion) }
-            }
-
-        private fun isOlder(candidate: VersionCrashStats, current: VersionCrashStats, platform: Platform): Boolean =
-            if (platform == Platform.IOS || current.buildVersion == null) {
-                compareVersions(candidate.displayVersion, current.displayVersion) < 0
-            } else {
-                versionOrder(platform).compare(candidate, current) < 0 && candidate.displayVersion != current.displayVersion
-            }
-
-        /** Compares "3.10.1" and "3.9" numerically, part by part. Non-numeric parts sort as text. */
-        fun compareVersions(a: String, b: String): Int {
-            val pa = a.split('.', '-', '+')
-            val pb = b.split('.', '-', '+')
-            for (i in 0 until maxOf(pa.size, pb.size)) {
-                val x = pa.getOrNull(i) ?: "0"
-                val y = pb.getOrNull(i) ?: "0"
-                val nx = x.toLongOrNull()
-                val ny = y.toLongOrNull()
-                val c = if (nx != null && ny != null) nx.compareTo(ny) else x.compareTo(y)
-                if (c != 0) return c
-            }
-            return 0
-        }
 
         internal fun stackSummary(event: Event, maxFrames: Int = 8): List<String> {
             val exception = event.exceptions.firstOrNull { it.blamed == true } ?: event.exceptions.firstOrNull()

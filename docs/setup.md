@@ -56,6 +56,9 @@ Create these yourself. The server needs no more than this.
 | Firebase service account (JSON) | Google Cloud console, the Firebase project's IAM | `roles/firebasecrashlytics.viewer` only |
 | Play service account (JSON, can be the same account) | Play Console > Users and permissions > Invite, by the service account's email | App permissions for the watched apps only: "View app information (read-only)" and "View app quality information (read-only)". Add the release permission only if you turn writes on |
 | App Store Connect API key (.p8, key id, issuer id) | App Store Connect > Users and Access > Integrations | Apple has no read-only role. Use the lowest role that can read versions; phased release changes probably need App Manager |
+| Sentry auth token (optional) | Sentry > Settings > Custom Integrations > Create New Integration > Internal Integration | `org:read` and `event:read` |
+| Grafana service account token (optional) | Grafana > Administration > Service accounts | Viewer role, or only `datasources:query` on the data sources you use |
+| Amplitude API key and secret key (optional) | Amplitude > Organization settings > API Keys, for the project that has the events | Needs a Manager or Admin. The secret key is shown once. Amplitude's docs list no read-only key, so guard the file |
 | Slack incoming webhook URL (optional) | Slack app settings | One channel |
 | Telegram bot token + chat id (optional) | @BotFather | One chat |
 
@@ -102,6 +105,8 @@ instead, with no token and no port:
 }
 ```
 
+To add Sentry, Grafana, Amplitude or another MCP server, see [sources.md](sources.md).
+
 Then ask: "Is the Android rollout healthy?" or "Why is iOS on HOLD?"
 
 ## Security notes
@@ -113,7 +118,7 @@ Then ask: "Is the Android rollout healthy?" or "Why is iOS on HOLD?"
   if you put the server behind a reverse proxy.
 - To set the token yourself (for example from a secret manager), use `RELEASE_WATCH_TOKEN`
   (24 characters or more).
-- Don't expose it to the internet without TLS in front. There is no OAuth in v1.
+- Don't expose it to the internet without TLS in front. There is no OAuth yet.
 
 ## Running it somewhere else
 

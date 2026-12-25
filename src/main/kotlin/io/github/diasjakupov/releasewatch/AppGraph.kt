@@ -3,6 +3,7 @@ package io.github.diasjakupov.releasewatch
 import io.github.diasjakupov.releasewatch.alerts.Notifier
 import io.github.diasjakupov.releasewatch.alerts.SlackNotifier
 import io.github.diasjakupov.releasewatch.alerts.TelegramNotifier
+import io.github.diasjakupov.releasewatch.amplitude.AmplitudeSource
 import io.github.diasjakupov.releasewatch.appstore.AppStoreConnectApi
 import io.github.diasjakupov.releasewatch.appstore.AppStoreConnectJwt
 import io.github.diasjakupov.releasewatch.config.Config
@@ -11,11 +12,16 @@ import io.github.diasjakupov.releasewatch.crashlytics.CrashlyticsSource
 import io.github.diasjakupov.releasewatch.google.GoogleScopes
 import io.github.diasjakupov.releasewatch.google.ServiceAccountTokenProvider
 import io.github.diasjakupov.releasewatch.google.createApiClient
+import io.github.diasjakupov.releasewatch.grafana.GrafanaSource
+import io.github.diasjakupov.releasewatch.mcpsource.McpHttpClient
+import io.github.diasjakupov.releasewatch.mcpsource.McpSource
 import io.github.diasjakupov.releasewatch.play.PlayPublisherApi
 import io.github.diasjakupov.releasewatch.play.PlayReportingApi
 import io.github.diasjakupov.releasewatch.play.PlayVitalsSource
 import io.github.diasjakupov.releasewatch.release.ReleaseActions
 import io.github.diasjakupov.releasewatch.release.ReleaseService
+import io.github.diasjakupov.releasewatch.sentry.SentrySource
+import io.github.diasjakupov.releasewatch.sources.SignalSource
 import io.github.diasjakupov.releasewatch.store.Store
 import io.github.diasjakupov.releasewatch.watch.Watcher
 import io.ktor.client.HttpClient
@@ -62,6 +68,26 @@ class AppGraph(val config: Config, val http: HttpClient = createApiClient()) : A
         }
     }
 
+    val sentry: SentrySource? = config.sources.sentry?.let { c ->
+        readSecret("sentry", c.tokenFile)?.let { SentrySource(http, c, it) }
+    }
+
+    /** By type and connection name, e.g. "grafana.main". A connection whose key can't be read is left out. */
+    val signalSources: Map<String, SignalSource> = buildMap {
+        config.sources.grafana.forEach { (name, c) ->
+            readSecret("grafana.$name", c.tokenFile)?.let { put("grafana.$name", GrafanaSource(http, it, c.url)) }
+        }
+        config.sources.amplitude.forEach { (name, c) ->
+            val apiKey = readSecret("amplitude.$name", c.apiKeyFile)
+            val secretKey = readSecret("amplitude.$name", c.secretKeyFile)
+            if (apiKey != null && secretKey != null) put("amplitude.$name", AmplitudeSource(http, apiKey, secretKey, c.region.baseUrl))
+        }
+        config.sources.mcp.forEach { (name, c) ->
+            val token = c.tokenFile?.let { readSecret("mcp.$name", it) ?: return@forEach }
+            put("mcp.$name", McpSource(McpHttpClient(http, c.url, token)))
+        }
+    }
+
     private val storeLazy = lazy {
         if (config.storage.sqlitePath != ":memory:") Path(config.storage.sqlitePath).toAbsolutePath().parent?.let { Files.createDirectories(it) }
         Store(config.storage.sqlitePath)
@@ -74,6 +100,8 @@ class AppGraph(val config: Config, val http: HttpClient = createApiClient()) : A
         playVitals = playReporting?.let { PlayVitalsSource(it) },
         playPublisher = playPublisher,
         appStore = appStore,
+        sentry = sentry,
+        signalSources = signalSources,
     )
 
     val actions: ReleaseActions by lazy { ReleaseActions(config, service, playPublisher, appStore, store) }
@@ -104,6 +132,10 @@ class AppGraph(val config: Config, val http: HttpClient = createApiClient()) : A
         val value = Files.readString(path).trim()
         if (value.isEmpty()) {
             credentialProblems[name] = "file $file is empty"
+            return null
+        }
+        if (value.any { it.isWhitespace() || it.isISOControl() }) {
+            credentialProblems[name] = "file $file should hold the secret on one line and nothing else"
             return null
         }
         return value

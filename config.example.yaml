@@ -27,6 +27,25 @@ credentials:
     issuer_id: 00000000-0000-0000-0000-000000000000
     private_key_file: /keys/AuthKey_ABC123DEFG.p8
 
+# Optional: more tools that count towards the verdict. See docs/sources.md.
+# sources:
+#   sentry:
+#     org: my-org
+#     token_file: /keys/sentry-token
+#   grafana:
+#     main:
+#       url: https://grafana.example.com
+#       token_file: /keys/grafana-token
+#   amplitude:
+#     app:
+#       region: us
+#       api_key_file: /keys/amplitude-api-key
+#       secret_key_file: /keys/amplitude-secret-key
+#   mcp:
+#     other-tool:
+#       url: https://mcp.example.com/mcp
+#       token_file: /keys/other-tool-token
+
 alerts:
   notify_recovery: true
   # Don't re-announce HOLD for a version within this many hours of an earlier HOLD/HALT (0 = off).
@@ -62,3 +81,19 @@ apps:
       app_store_id: "1234567890"
       bundle_id: com.example.myapp
       firebase_app_id: "1:1234567890:ios:abcdef123456"
+      # sentry_project: my-ios-project     # also available under android
+    # signals:
+    #   - name: API error rate
+    #     hold: 2
+    #     halt: 5
+    #     worse_by_hold: 1
+    #     grafana:
+    #       datasource_uid: prometheus-main
+    #       query: 100 * sum(increase(http_requests_total{app_version="$version", status=~"5.."}[$window])) / sum(increase(http_requests_total{app_version="$version"}[$window]))
+    #       samples_query: sum(increase(http_requests_total{app_version="$version"}[$window]))
+    #   - name: Checkout failures
+    #     hold: 3
+    #     halt: 8
+    #     amplitude:
+    #       event: Checkout Failed
+    #       out_of: Checkout Started

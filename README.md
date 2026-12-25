@@ -2,9 +2,10 @@
 
 **Give your agent the facts about every iOS and Android rollout, so it can tell you whether a release is safe to push further, and pause it when it isn't.**
 
-release-watch is a self-hosted [MCP](https://modelcontextprotocol.io) server. It reads Crashlytics,
-Google Play vitals, your Play staged rollout and your App Store phased release, and turns them into
-one verdict per release: **GO**, **HOLD** or **HALT**, with the reasons. Your agent (Claude Code,
+release-watch is a self-hosted [MCP](https://modelcontextprotocol.io) server. It reads your Play staged
+rollout and App Store phased release, crash data from Crashlytics, Sentry and Google Play vitals, and the
+numbers you pick from Grafana, Amplitude or any other MCP server. It turns them into one verdict per
+release: **GO**, **HOLD** or **HALT**, with the reasons and the source of each. Your agent (Claude Code,
 Claude Desktop, Cursor or any other MCP client) asks release-watch instead of you opening two
 consoles. If you turn writes on, the agent can also halt a Play rollout or pause an App Store phased
 release, always through a call with `confirm: true`.
@@ -38,8 +39,8 @@ Things to ask your agent:
 
 ![Hourly checks catching a bad build (simulated replay)](docs/demo.gif)
 
-> **Status: alpha (v0.1).** Built against the public API docs and tested against faked API responses.
-> It has not yet been run against a real app. See [Known gaps](#known-gaps) before you rely on it.
+> **Status: alpha (v0.2).** The Grafana and MCP sources were run against a real Grafana. Everything else is
+> built from the public API docs and tested against faked API responses. No real app has been watched yet. See [Known gaps](#known-gaps) before you rely on it.
 
 ## Why
 
@@ -48,13 +49,17 @@ Console, App Store Connect and Crashlytics and read the numbers to it. release-w
 those numbers directly, already compared with the previous version, so "is it safe?" gets a checked
 answer with reasons instead of a guess.
 
-It's built for teams that already use staged rollouts or phased releases and already work with an
-agent. If you ship to a few hundred users and read every crash yourself, you probably don't need it.
+It's built for teams with a large audience, frequent releases and staged rollouts, where a bad build is
+expensive and the signs are spread over several tools. If you ship to a small audience and read every
+crash yourself, you probably don't need it.
 
 What the agent gets:
 
 - **One verdict per release, with reasons.** Crash-free users against the previous version, Play
   crash and ANR rates against Google's "bad behaviour" lines, new and regressed fatal issues.
+- **More than crashes.** A release can be crash-free and still break checkout. Add API errors from Grafana
+  or failed checkouts from Amplitude as signals, each with its own hold and halt lines, compared with the
+  previous version. See [docs/sources.md](docs/sources.md).
 - **Both stores in one place.** Play staged rollout % and App Store phased release day, next to the
   crash data for that exact build.
 - **Actions it can take, only if you allow them.** Halt, change rollout %, pause or resume phased
@@ -81,6 +86,9 @@ flowchart LR
     D -- yes --> O[HOLD<br/>alert, don't raise rollout]
     D -- no --> G[GO<br/>safe to raise rollout]
 ```
+
+Signals are rated the same way against their own lines, and the worst finding is the verdict. A number that
+can't be tied to this version never halts it, and a source that stops answering never counts as healthy.
 
 All thresholds are in the config. Defaults: halt below 98% crash-free users or a 1 pp drop versus the
 previous version, hold below 99% or a 0.3 pp drop, Play crash rate 1.09% and ANR rate 0.47% to halt,
@@ -116,14 +124,14 @@ Stdio for local agents, Cloud Run, VPS and the key table are in [docs/setup.md](
 |---|---|
 | `list_apps` | Apps in the config, which data sources are set up, whether writes are on |
 | `get_release_status` | Live version, track, rollout % (Play), phased release day and % (App Store) |
-| `get_release_health` | Verdict with reasons, crash numbers, new or regressed issues, missing data |
+| `get_release_health` | One verdict across every source, with reasons, crash numbers, signals, new or regressed issues and what couldn't be read |
 | `get_issue` | One Crashlytics issue with a short stack |
 | `get_watch_log` | Recent checks, alerts and write actions |
 | `halt_rollout` | Halt the Play rollout on the watched track |
 | `set_rollout_percentage` | Change the Play staged rollout % |
 | `pause_phased_release` / `resume_phased_release` | App Store phased release |
 
-Every answer comes back as four lists: `done`, `blocked_on_credential`, `needs_a_human` and
+The four rollout tools answer with four lists: `done`, `blocked_on_credential`, `needs_a_human` and
 `waiting_for_your_yes`, so an agent knows what it did and what it has to ask you.
 
 ## Benchmarks
@@ -185,7 +193,7 @@ command; [docs/setup.md](docs/setup.md) has a stdio config for clients that star
 ### Is it self-hosted? What data leaves my server?
 
 Yes. Your keys stay on your machine. The server only calls the Crashlytics, Google Play and App Store
-Connect APIs, plus Slack or Telegram if you set them up. Whatever your agent asks for (crash numbers,
+Connect APIs, plus the sources and alert channels you set up. Whatever your agent asks for (crash numbers,
 issue titles, a short stack) goes to that agent and the model behind it, so pick an agent you trust
 with crash data.
 
@@ -200,6 +208,20 @@ Crashlytics can tell you about new or trending issues. release-watch adds one ve
 combines crash numbers with the rollout state on both stores, compares against the previous version,
 and lets an agent act on it.
 
+### Why not just give my agent the Grafana, Amplitude and Sentry MCP servers?
+
+Do, they are good for digging into a problem. release-watch answers a narrower question: is this release
+safe to push further? It fetches the same few numbers every hour, for this version and the one before it,
+applies fixed rules, and alerts you when no agent is running. An agent with three separate servers has to
+work that out again each time.
+
+### How is it different from Runway?
+
+[Runway](https://www.runway.team/use-case/rollouts) is a hosted commercial product that covers the whole
+release process, and it can pause an unhealthy rollout by itself. If you want that, look at it first.
+release-watch does one part, for free, on your own server: the health verdict, with rules you can read
+and any PromQL query as an input. It never changes a rollout without a confirmed call.
+
 ### Do I need all of Crashlytics, Play and App Store Connect?
 
 No. Each source is optional. The verdict uses what you configure and lists what was missing.
@@ -212,6 +234,10 @@ Not yet. It's alpha and hasn't run on a real app. See the known gaps below.
 
 - Crashlytics data comes from the **v1alpha** REST API (`reports/topVersions`, `reports/topIssues`).
   Whether it fills crash-free users and user counts per version hasn't been confirmed live.
+- Sentry and Amplitude haven't been run against their real APIs. For Amplitude, check that an event nobody
+  triggered comes back as 0 and not as an empty answer, which release-watch reads as "no data".
+- Grafana signals work with Prometheus data sources. Loki and SQL data sources aren't supported yet.
+- `get_issue` only opens Crashlytics issues. Sentry issues come with a link.
 - Play Reporting crash and ANR rates are assumed to be fractions and are multiplied by 100.
 - Whether Play's read-only permissions are enough to read the rollout (it opens and deletes an edit),
   and the exact name of the release permission, are unconfirmed.

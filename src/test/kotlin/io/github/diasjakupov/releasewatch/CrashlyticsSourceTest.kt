@@ -3,6 +3,7 @@ package io.github.diasjakupov.releasewatch
 import io.github.diasjakupov.releasewatch.crashlytics.CrashlyticsApi
 import io.github.diasjakupov.releasewatch.crashlytics.CrashlyticsSource
 import io.github.diasjakupov.releasewatch.domain.Platform
+import io.github.diasjakupov.releasewatch.domain.Versions
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import java.time.Clock
@@ -90,9 +91,9 @@ class CrashlyticsSourceTest {
     }
 
     @Test fun `version compare is numeric`() {
-        assertTrue(CrashlyticsSource.compareVersions("3.10.0", "3.9.9") > 0)
-        assertTrue(CrashlyticsSource.compareVersions("3.2", "3.2.1") < 0)
-        assertEquals(0, CrashlyticsSource.compareVersions("3.2.0", "3.2.0"))
+        assertTrue(Versions.compare("3.10.0", "3.9.9") > 0)
+        assertTrue(Versions.compare("3.2", "3.2.1") < 0)
+        assertEquals(0, Versions.compare("3.2.0", "3.2.0"))
     }
 
     @Test fun `stack lookup uses the project from the event name`() = runTest {

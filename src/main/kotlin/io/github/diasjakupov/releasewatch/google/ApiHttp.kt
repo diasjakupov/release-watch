@@ -9,6 +9,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 val ApiJson = Json {
@@ -36,8 +37,22 @@ suspend fun HttpResponse.ensureOk(service: String): HttpResponse {
     throw ApiException(service, status.value, shortReason(bodyAsText()))
 }
 
-/** Pulls the "message" out of a Google or Apple error body, without echoing the whole response. */
+/**
+ * Runs one request and its decoding. Errors from the HTTP client can quote the URL or a header, and either
+ * may hold a key, so anything but an answered error is reduced to its type.
+ */
+suspend fun <T> guarded(service: String, block: suspend () -> T): T = try {
+    block()
+} catch (e: ApiException) {
+    throw e
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw IllegalStateException("$service could not be reached or read (${e::class.simpleName})")
+}
+
+/** Pulls the message out of an error body, without echoing the whole response. */
 internal fun shortReason(body: String): String {
-    val message = Regex("\"(message|detail|title)\"\\s*:\\s*\"([^\"]{1,300})").find(body)?.groupValues?.get(2)
+    val message = Regex("\"(message|detail|title|error)\"\\s*:\\s*\"([^\"]{1,300})").find(body)?.groupValues?.get(2)
     return (message ?: body.take(200)).replace(Regex("\\s+"), " ").trim().ifEmpty { "no detail" }
 }

@@ -7,6 +7,7 @@ import io.github.diasjakupov.releasewatch.domain.HealthReport
 import io.github.diasjakupov.releasewatch.domain.Platform
 import io.github.diasjakupov.releasewatch.domain.Verdict
 import io.github.diasjakupov.releasewatch.google.ApiJson
+import io.github.diasjakupov.releasewatch.health.HealthEvaluator
 import io.github.diasjakupov.releasewatch.release.ReleaseService
 import io.github.diasjakupov.releasewatch.store.Store
 import kotlinx.coroutines.CancellationException
@@ -60,6 +61,30 @@ object AlertPolicy {
     }
 }
 
+/**
+ * Silence is not a recovery. When a source that raised HOLD or HALT for this version gives nothing to judge
+ * now, what it said last still stands until it answers again or the version changes.
+ */
+object CarryOver {
+    fun apply(previous: Store.Snapshot?, report: HealthReport): HealthReport {
+        if (previous == null || previous.version != AlertPolicy.versionKey(report)) return report
+        val before = runCatching { ApiJson.decodeFromString(HealthReport.serializer(), previous.reportJson).raisedBy }.getOrDefault(emptyMap())
+        val standing = before.filterKeys { it in report.unread && it !in report.raisedBy }
+        val worst = standing.values.maxByOrNull { it.severity } ?: return report
+
+        val said = standing.map { (source, verdict) -> "$source said $verdict earlier and has nothing to judge now, so that stands" }
+        val merged = report.copy(raisedBy = report.raisedBy + standing)
+        val now = AlertPolicy.effective(report.verdict, report.waitingForData)
+        if (worst.severity <= now.severity) return merged.copy(reasons = report.reasons + said)
+        return merged.copy(
+            verdict = worst,
+            waitingForData = false,
+            reasons = said + report.reasons,
+            nextAction = HealthEvaluator.nextAction(report.platform, worst),
+        )
+    }
+}
+
 /** Runs one check of every app and platform, stores it, and sends alerts. */
 class Watcher(
     private val config: Config,
@@ -71,7 +96,15 @@ class Watcher(
     private val log = LoggerFactory.getLogger(Watcher::class.java)
     private val lock = Mutex()
 
-    data class CheckOutcome(val app: String, val platform: Platform, val verdict: Verdict?, val waitingForData: Boolean, val alerted: Boolean, val error: String?)
+    data class CheckOutcome(
+        val app: String,
+        val platform: Platform,
+        val verdict: Verdict?,
+        val waitingForData: Boolean,
+        val alerted: Boolean,
+        val error: String?,
+        val report: HealthReport? = null,
+    )
 
     /** Checks everything once. Overlapping calls wait for the running one instead of doubling up. */
     suspend fun checkAll(): List<CheckOutcome> = lock.withLock {
@@ -101,16 +134,21 @@ class Watcher(
         return CheckOutcome(appId, platform, null, false, false, message)
     }
 
-    private suspend fun record(appId: String, appName: String, platform: Platform, report: HealthReport): CheckOutcome {
+    private suspend fun record(appId: String, appName: String, platform: Platform, fresh: HealthReport): CheckOutcome {
         // Every data source failed this run: a "no data" HOLD here would read as a recovery from an
         // earlier HALT and then alert again next hour. Keep the last real verdict instead.
-        if (report.current == null && report.vitals == null && report.sourceErrors.isNotEmpty()) {
-            return failed(appId, platform, "no crash data this run, verdict not recorded: ${report.sourceErrors.joinToString("; ")}")
+        val judgedAnything = fresh.current != null || fresh.vitals != null || fresh.signals.any { it.verdict != null }
+        if (!judgedAnything && fresh.sourceErrors.isNotEmpty()) {
+            return failed(appId, platform, "no crash data this run, verdict not recorded: ${fresh.sourceErrors.joinToString("; ")}")
         }
 
-        val key = AlertPolicy.versionKey(report)
+        val key = AlertPolicy.versionKey(fresh)
+        if (key == null && fresh.sourceErrors.isNotEmpty()) {
+            return failed(appId, platform, "could not tell which version is live, verdict not recorded: ${fresh.sourceErrors.joinToString("; ")}")
+        }
         val now = Instant.now(clock)
         val previous = store.latestSnapshot(appId, platform)
+        val report = CarryOver.apply(previous, fresh)
         val repeatHours = config.alerts.holdRepeatHours
         val recentWorst = if (repeatHours > 0) store.worstVerdictSince(appId, platform, key, now.minus(Duration.ofHours(repeatHours.toLong()))) else null
         val decision = AlertPolicy.decide(previous, report, config.alerts.notifyRecovery, recentWorst)
@@ -159,7 +197,7 @@ class Watcher(
             if (undelivered) append("; alert not delivered, will retry next check")
         }
         store.log(appId, platform, Store.LogKind.CHECK, summary)
-        return CheckOutcome(appId, platform, report.verdict, report.waitingForData, alerted, null)
+        return CheckOutcome(appId, platform, report.verdict, report.waitingForData, alerted, null, report)
     }
 
     /** Checks now, then every interval, until the scope is cancelled. */

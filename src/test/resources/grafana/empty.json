@@ -1,0 +1,1 @@
+{"results":{"A":{"status":200,"frames":[{"schema":{"refId":"A","meta":{"typeVersion":[0,0],"custom":{"calculatedMinStep":15000},"executedQueryString":"Expr: sum(http_requests_total{app_version=\"9.9.9\"})\nStep: 15s"},"fields":[]},"data":{"values":[]}}]}}}

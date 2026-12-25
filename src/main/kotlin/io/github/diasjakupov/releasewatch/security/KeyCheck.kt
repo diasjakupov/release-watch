@@ -73,6 +73,20 @@ class KeyCheck(private val graph: AppGraph) {
             "listed apps with key ${asc!!.keyId}"
         }
 
+        lines += check("sentry", c.sources.sentry != null, graph.sentry != null) {
+            val (app, platform) = c.apps.asSequence().flatMap { app -> graph.service.platforms(app).map { app to it } }
+                .firstOrNull { (app, platform) -> graph.sentry!!.missing(app, platform) == null }
+                ?: return@check "token loaded; no sentry_project in the config to test with"
+            graph.sentry!!.probe(app, platform)
+        }
+        val signals = c.apps.flatMap { it.signals }.groupBy { c.sources.keyOf(it) }
+        val connections = c.sources.grafana.keys.map { "grafana.$it" } + c.sources.amplitude.keys.map { "amplitude.$it" } +
+            c.sources.mcp.keys.map { "mcp.$it" }
+        for (key in connections) {
+            val source = graph.signalSources[key]
+            lines += check(key, configured = true, loaded = source != null) { source!!.probe(signals[key].orEmpty()) }
+        }
+
         lines += presence("slack", c.alerts.slack != null, graph.notifiers.any { it.name == "slack" })
         lines += presence("telegram", c.alerts.telegram != null, graph.notifiers.any { it.name == "telegram" })
         return lines

@@ -32,7 +32,7 @@ Commands:
   serve        HTTP MCP server on the configured host and port, with the hourly watcher (default)
   stdio        MCP over stdin/stdout for local agents; no watcher, no HTTP
   check-keys   Check every credential, print the result, and exit (1 if any failed)
-  check-once   Run one check of every app, print verdicts, and exit
+  check-once   Run one check of every app, print verdicts, reasons and signals, and exit
   test-alert   Send a test message to every configured alert channel, print the result, and exit
 
 Config path: --config, else RELEASE_WATCH_CONFIG, else /config/config.yaml.
@@ -167,6 +167,14 @@ private fun checkOnce(config: Config): Int = AppGraph(config).use { graph ->
             else -> ""
         }
         println("${o.app} ${o.platform.id}: $verdict$extra${if (o.alerted) ", alert sent" else ""}")
+        o.report?.let { r ->
+            r.reasons.forEach { println("  - $it") }
+            r.signals.forEach { s ->
+                val before = s.previousValue?.let { ", ${s.previousVersion}: $it" }.orEmpty()
+                println("  signal ${s.key} = ${s.value?.let { "$it ${s.unit}" } ?: "no number"}$before${s.note?.let { " ($it)" }.orEmpty()}")
+            }
+            r.gaps.forEach { println("  gap ${it}") }
+        }
     }
     if (outcomes.any { it.verdict == null }) 1 else 0
 }

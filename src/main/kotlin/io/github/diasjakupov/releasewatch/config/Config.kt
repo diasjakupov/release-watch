@@ -13,6 +13,7 @@ data class Config(
     val watch: WatchConfig = WatchConfig(),
     val storage: StorageConfig = StorageConfig(),
     val credentials: CredentialsConfig = CredentialsConfig(),
+    val sources: SourcesConfig = SourcesConfig(),
     val alerts: AlertsConfig = AlertsConfig(),
     val thresholds: Thresholds = Thresholds(),
     val apps: List<AppConfig>,
@@ -119,6 +120,8 @@ data class AppConfig(
     @SerialName("firebase_project") val firebaseProject: String? = null,
     val android: AndroidAppConfig? = null,
     val ios: IosAppConfig? = null,
+    /** Extra numbers that count towards this app's verdict. */
+    val signals: List<SignalConfig> = emptyList(),
 )
 
 @Serializable
@@ -126,6 +129,8 @@ data class AndroidAppConfig(
     @SerialName("package_name") val packageName: String,
     /** Firebase app id, e.g. 1:1234567890:android:abc123. */
     @SerialName("firebase_app_id") val firebaseAppId: String? = null,
+    /** Sentry project id or slug. */
+    @SerialName("sentry_project") val sentryProject: String? = null,
     /** Play track to watch. */
     val track: String = "production",
 )
@@ -136,4 +141,6 @@ data class IosAppConfig(
     @SerialName("app_store_id") val appStoreId: String,
     @SerialName("bundle_id") val bundleId: String? = null,
     @SerialName("firebase_app_id") val firebaseAppId: String? = null,
+    /** Sentry project id or slug. */
+    @SerialName("sentry_project") val sentryProject: String? = null,
 )
